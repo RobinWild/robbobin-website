@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Creator mailer</title>
+<!--
+  Local helper for sending the creator outreach email.
+  Everything (keys, creators, template) is stored in this browser's localStorage,
+  nothing is uploaded anywhere. Use "Export backup" now and then.
+
+  The template is creator-outreach.html. Placeholders:
+    NAMEHERE     -> what you address the creator by
+    KEYGOESHERE  -> their Steam key
+    data-ai-disclosure attribute -> that element is removed for creators who don't need it
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, 'Segoe UI', sans-serif; color: #222; background: #f4f4f7; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #ddd; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  header .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(460px, 1fr) 620px; gap: 16px; padding: 16px; align-items: start; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+  h2 { font-size: 14px; margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
+  h2 .muted { font-weight: normal; }
+  .muted { color: #777; font-size: 12px; }
+  button, .btn { font: inherit; padding: 5px 10px; border: 1px solid #bbb; border-radius: 5px; background: #fff; cursor: pointer; }
+  button:hover, .btn:hover { background: #f0effc; border-color: #4A40D3; }
+  button.primary { background: #4A40D3; color: #fff; border-color: #4A40D3; }
+  button.primary:hover { background: #3a31b8; }
+  input[type=file] { display: none; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 3px 5px; border-bottom: 1px solid #eee; text-align: left; vertical-align: middle; }
+  th { font-size: 12px; color: #666; font-weight: 600; }
+  #creators tr { cursor: pointer; }
+  #creators tr.sel td { background: #ecebfb; }
+  #creators tr.sent td { opacity: .4; }
+  #creators tr.sent.sel td { opacity: .6; }
+  #creators input[type=text] { width: 100%; font: inherit; padding: 2px 4px; border: 1px solid transparent; background: transparent; border-radius: 3px; }
+  #creators input[type=text]:hover { border-color: #ddd; }
+  #creators input[type=text]:focus { border-color: #4A40D3; background: #fff; outline: none; }
+  .key { font-family: Consolas, 'Courier New', monospace; font-size: 12px; white-space: nowrap; }
+  .nokey { color: #c0392b; font-weight: 600; }
+  .x { border: 0; background: none; color: #aaa; padding: 0 4px; }
+  .x:hover { color: #c0392b; background: none; }
+  textarea { width: 100%; min-height: 70px; font: 12px Consolas, monospace; }
+  #keys { max-height: 360px; overflow: auto; display: block; }
+  #keys tr.unused td:nth-child(2) { color: #2e7d32; }
+  #keys tr.reserved td:nth-child(2) { color: #b26a00; }
+  #keys tr.used td { color: #999; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+  .field { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .field input { flex: 1; font: inherit; padding: 4px 6px; }
+  iframe { width: 100%; height: 1150px; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+  .warn { background: #fff4e0; border: 1px solid #f0c27a; padding: 6px 8px; border-radius: 5px; margin-bottom: 8px; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  .stats b { font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Creator mailer</h1>
+  <label class="btn">Load template…<input type="file" id="tplFile" accept=".html,.htm"></label>
+  <label class="btn">Load keys .txt…<input type="file" id="keyFile" accept=".txt,.csv" multiple></label>
+  <span class="spacer"></span>
+  <span class="muted" id="logStatus"></span>
+  <button id="logLinkBtn" title="Pick a .txt file once; it is rewritten automatically after every change (Chrome/Edge)">Link key log file…</button>
+  <button id="logDownloadBtn" title="Download the key log as a .txt file">Download key log</button>
+  <button id="exportBtn">Export backup</button>
+  <label class="btn">Import backup…<input type="file" id="importFile" accept=".json"></label>
+</header>
+
+<main>
+  <div>
+    <section>
+      <h2>Creators <span class="muted" id="creatorStats"></span></h2>
+      <table id="creators">
+        <thead><tr><th title="Sent">Sent</th><th>Name</th><th>Email</th><th>Channel</th><th title="Needs AI disclosure">AI</th><th>Key</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="actions" style="margin-top:10px">
+        <button id="addBtn">+ Add creator</button>
+      </div>
+      <details>
+        <summary>Paste rows from a spreadsheet</summary>
+        <p class="muted">One per line: name, email, channel link and ai, in any order (comma or tab separated; ai = y/yes/1/x/true, blank = no). Header rows and emails already in the list are skipped.</p>
+        <textarea id="pasteBox" placeholder="Dave	dave@example.com	youtube.com/@dave	y&#10;Sarah, sarah@example.com, https://twitch.tv/sarah"></textarea>
+        <div class="actions"><button id="pasteBtn">Add rows</button></div>
+      </details>
+    </section>
+
+    <section>
+      <h2>Keys <span class="muted stats" id="keyStats"></span></h2>
+      <table id="keys">
+        <thead><tr><th>Key</th><th>Status</th><th>Creator</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted">Keys are reserved when a creator is added and become used when you tick Sent. Deleting an unsent creator releases their key. Click a key to copy it.</p>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <div class="field"><label for="subject">Subject</label><input id="subject" type="text"></div>
+      <div id="previewWarn"></div>
+      <div class="actions">
+        <button class="primary" id="zohoBtn" title="Copies the formatted body, then opens your mail app's compose window (set Zoho Mail as the browser's email-link handler) with To and Subject filled in: just paste">Copy body + open Zoho draft</button>
+        <button id="gmailBtn" title="Copies the formatted body, then opens a Gmail draft with To and Subject filled in: just paste">Copy body + open Gmail draft</button>
+        <button id="copyBodyBtn">Copy body</button>
+        <button id="copyEmailBtn">Copy address</button>
+        <button id="copySubjectBtn">Copy subject</button>
+        <span class="spacer"></span>
+        <button id="sentBtn">Mark sent ✓</button>
+      </div>
+      <div class="muted" id="previewWho" style="margin-bottom:6px"></div>
+      <textarea id="notes" placeholder="Notes for this creator: what to tailor, follow-ups, etc. (not included in the email)" style="font:13px/1.4 system-ui,'Segoe UI',sans-serif;min-height:60px;margin-bottom:8px;resize:vertical"></textarea>
+      <iframe id="preview" title="Email preview"></iframe>
+    </section>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const STORE = 'creatorMailer.v1';
+const KEY_RE = /[A-Z0-9]{5}(?:-[A-Z0-9]{5}){2,4}/g;
+const AI_TRUE = /^(y|yes|1|x|true|ai|✓)$/i;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const isLink = v => !EMAIL_RE.test(v) && /^(https?:\/\/|www\.|@)|\.(com|tv|gg|net|org|be)(\/|$)/i.test(v);
+// Turn "youtube.com/@x", "@x" (a YouTube handle) or a full URL into something openable.
+function channelUrl(v) {
+  v = (v || '').trim();
+  if (!v) return '#';
+  if (/^https?:\/\//i.test(v)) return v;
+  if (v.startsWith('@')) return 'https://www.youtube.com/' + v;
+  return 'https://' + v;
+}
+
+let S = load();
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(STORE)); if (s) return s; } catch (e) {}
+  return { keys: [], creators: [], template: '', subject: 'Blunder Construction: a Steam key for you', sel: null };
+}
+function save() { localStorage.setItem(STORE, JSON.stringify(S)); queueLogWrite(); }
+
+/* ---------- key log ----------
+  Append-only history (S.history) of sends / unsends / deletions, plus a plain-text
+  log of every key's current status. The log can be linked to a file on disk, which
+  is rewritten after every change (File System Access API: Chrome/Edge). */
+function logEvent(event, c) {
+  (S.history ||= []).push({ at: new Date().toISOString(), event, key: c.key || '', name: c.name || '', email: c.email || '', channel: c.channel || '' });
+}
+function keyLogText() {
+  const ts = iso => iso ? new Date(iso).toISOString().replace('T', ' ').slice(0, 16) + 'Z' : '';
+  const row = a => a.map(v => String(v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t');
+  const lines = [
+    `Blunder Construction creator key log, written ${ts(new Date().toISOString())}`,
+    '',
+    '== Current status of every key ==',
+    row(['key', 'status', 'sent_at', 'name', 'email', 'channel']),
+    ...S.keys.map(k => {
+      const c = keyOwner(k), st = !c ? 'unused' : c.sent ? 'SENT' : 'reserved';
+      return row([k, st, c?.sentAt ? ts(c.sentAt) : '', c?.name, c?.email, c?.channel]);
+    }),
+    '',
+    '== History (append-only; survives deleting a creator) ==',
+    row(['when', 'event', 'key', 'name', 'email', 'channel']),
+    ...(S.history || []).map(h => row([ts(h.at), h.event, h.key, h.name, h.email, h.channel])),
+    '',
+  ];
+  return lines.join('\r\n');
+}
+
+let logHandle = null, logTimer = null;
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const o = indexedDB.open('creatorMailer', 1);
+  o.onupgradeneeded = () => o.result.createObjectStore('kv');
+  o.onerror = () => rej(o.error);
+  o.onsuccess = () => { const tx = o.result.transaction('kv', mode), r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r?.result); tx.onerror = () => rej(tx.error); };
+});
+function setLogStatus(html) { const el = $('logStatus'); if (el) el.innerHTML = html; }
+function queueLogWrite() { if (logHandle) { clearTimeout(logTimer); logTimer = setTimeout(writeLog, 300); } }
+async function writeLog() {
+  if (!logHandle) return;
+  try {
+    if (await logHandle.queryPermission({ mode: 'readwrite' }) !== 'granted') { setLogStatus('<span class="nokey">log file needs reconnecting</span>'); $('logLinkBtn').textContent = 'Reconnect key log'; return; }
+    const w = await logHandle.createWritable(); await w.write(keyLogText()); await w.close();
+    setLogStatus(`log: ${esc(logHandle.name)} ✓ ${new Date().toLocaleTimeString()}`);
+  } catch (e) { setLogStatus('<span class="nokey">log write failed</span>'); console.error(e); }
+}
+async function linkLog() {
+  try {
+    // Only reconnect to the existing file when permission has lapsed; otherwise open the picker to choose a new file.
+    if (logHandle && await logHandle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
+      if (await logHandle.requestPermission({ mode: 'readwrite' }) === 'granted') { $('logLinkBtn').textContent = 'Change key log file…'; return writeLog(); }
+    }
+    if (!window.showSaveFilePicker) { alert('This browser cannot keep a linked file. Use Chrome or Edge, or click "Download key log" instead.'); return; }
+    logHandle = await showSaveFilePicker({ suggestedName: 'creator-key-log.txt', types: [{ description: 'Text', accept: { 'text/plain': ['.txt'] } }] });
+    await idb('readwrite', s => s.put(logHandle, 'logHandle'));
+    $('logLinkBtn').textContent = 'Change key log file…';
+    await writeLog(); toast('Key log linked');
+  } catch (e) { if (e.name !== 'AbortError') { alert('Could not link the log file: ' + e.message); console.error(e); } }
+}
+async function restoreLogHandle() {
+  try {
+    logHandle = await idb('readonly', s => s.get('logHandle')) || null;
+    if (!logHandle) { setLogStatus('<span class="nokey">no key log file linked</span>'); return; }
+    $('logLinkBtn').textContent = 'Change key log file…';
+    await writeLog();
+  } catch (e) { console.error(e); }
+}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const byId = id => S.creators.find(c => c.id === id);
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+/* ---------- keys ---------- */
+function keyOwner(k) { return S.creators.find(c => c.key === k); }
+function nextFreeKey() { return S.keys.find(k => !keyOwner(k)) || null; }
+function assignKeys() { for (const c of S.creators) if (!c.key) c.key = nextFreeKey(); }
+
+$('keyFile').onchange = async e => {
+  let added = 0, dupes = 0;
+  for (const f of e.target.files) {
+    const found = (await f.text()).toUpperCase().match(KEY_RE) || [];
+    for (const k of found) { if (S.keys.includes(k)) dupes++; else { S.keys.push(k); added++; } }
+  }
+  e.target.value = '';
+  assignKeys(); save(); render();
+  toast(`Added ${added} key${added === 1 ? '' : 's'}` + (dupes ? `, ${dupes} already loaded` : ''));
+};
+
+/* ---------- template ---------- */
+$('tplFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  S.template = await f.text(); e.target.value = '';
+  save(); renderPreview(); toast('Template loaded');
+};
+async function tryFetchTemplate() {
+  if (S.template) return;
+  try { const r = await fetch('creator-outreach.html'); if (r.ok) { S.template = await r.text(); save(); renderPreview(); } } catch (e) {}
+}
+
+function composeDoc(c) {
+  const doc = new DOMParser().parseFromString(S.template, 'text/html');
+  doc.querySelectorAll('[data-ai-disclosure]').forEach(el => {
+    if (c.ai) { el.removeAttribute('data-ai-disclosure'); return; }
+    const parent = el.parentElement; el.remove();
+    const last = parent && parent.lastElementChild;   // keep the cell's bottom spacing consistent
+    if (last && last.tagName === 'P') last.style.marginBottom = '0';
+  });
+  const fill = node => {
+    const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const t = walker.currentNode;
+      t.nodeValue = t.nodeValue.replaceAll('NAMEHERE', c.name || 'NAMEHERE').replaceAll('KEYGOESHERE', c.key || 'NO KEY LEFT');
+    }
+  };
+  fill(doc.body);
+  return doc;
+}
+
+/* ---------- creators ---------- */
+function addCreator(name = '', email = '', ai = false, channel = '') {
+  const c = { id: uid(), name, email, channel, ai, key: null, sent: false, sentAt: null };
+  S.creators.push(c); c.key = nextFreeKey();
+  return c;
+}
+
+$('addBtn').onclick = () => {
+  const c = addCreator(); S.sel = c.id; save(); render();
+  document.querySelector(`#creators tr[data-id="${c.id}"] input[data-f=name]`)?.focus();
+};
+
+$('pasteBtn').onclick = () => {
+  let added = 0, skipped = 0;
+  for (const line of $('pasteBox').value.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    // Work out which field is which by its content, so column order doesn't matter.
+    let name = '', email = '', channel = '', ai = false;
+    for (const v of line.split(line.includes('\t') ? '\t' : ',').map(s => s.trim()).filter(Boolean)) {
+      if (!email && EMAIL_RE.test(v)) email = v;
+      else if (!channel && isLink(v)) channel = v;
+      else if (AI_TRUE.test(v)) ai = true;
+      else if (!name) name = v;
+    }
+    if (!email || S.creators.some(c => c.email.toLowerCase() === email.toLowerCase())) { skipped++; continue; }
+    addCreator(name, email, ai, channel); added++;
+  }
+  $('pasteBox').value = '';
+  if (!S.sel) S.sel = S.creators.find(c => !c.sent)?.id ?? null;
+  save(); render();
+  toast(`Added ${added}` + (skipped ? `, skipped ${skipped}` : ''));
+};
+
+function setSent(c, sent) {
+  c.sent = sent; c.sentAt = sent ? new Date().toISOString() : null;
+  logEvent(sent ? 'sent' : 'unmarked sent', c);
+  if (sent && S.sel === c.id) {
+    const i = S.creators.indexOf(c);
+    const next = S.creators.slice(i + 1).find(x => !x.sent) || S.creators.find(x => !x.sent);
+    if (next) S.sel = next.id;
+  }
+  save(); render();
+}
+
+// Manually set a creator's key, e.g. one sent outside this tool. Unknown keys are added to the list.
+function setKey(c) {
+  const input = prompt(`Key for ${c.name || c.email || 'this creator'}:`, c.key || '');
+  if (input === null) return;
+  const k = (input.toUpperCase().match(KEY_RE) || [])[0];
+  if (!k) { alert('That doesn\'t look like a Steam key.'); return; }
+  const owner = keyOwner(k);
+  if (owner && owner !== c) {
+    if (owner.sent) { alert(`${k} is already marked as sent to ${owner.name || owner.email}.`); return; }
+    owner.key = null;           // take it from an unsent creator; they get the next free key below
+  }
+  if (c.sent && c.key !== k) logEvent(`key changed from ${c.key || 'none'}`, { ...c, key: k });
+  if (!S.keys.includes(k)) S.keys.push(k);
+  c.key = k;
+  assignKeys(); save(); render();
+  toast('Key set');
+}
+
+function removeCreator(c) {
+  if (c.sent && !confirm(`${c.name || c.email} is marked as sent. Delete anyway? Their key (${c.key}) will show as unused again.`)) return;
+  if (c.sent) logEvent('deleted (was sent)', c);
+  S.creators = S.creators.filter(x => x !== c);
+  if (S.sel === c.id) S.sel = S.creators.find(x => !x.sent)?.id ?? null;
+  assignKeys(); save(); render();
+}
+
+/* ---------- rendering ---------- */
+function render() { renderCreators(); renderKeys(); renderPreview(); }
+
+function renderCreators() {
+  const tb = document.querySelector('#creators tbody');
+  tb.innerHTML = S.creators.map(c => `
+    <tr data-id="${c.id}" class="${c.sent ? 'sent' : ''} ${S.sel === c.id ? 'sel' : ''}">
+      <td><input type="checkbox" data-f="sent" ${c.sent ? 'checked' : ''} title="${c.sentAt ? 'Sent ' + new Date(c.sentAt).toLocaleString() : 'Mark sent'}"></td>
+      <td><input type="text" data-f="name" value="${esc(c.name)}" placeholder="Name"></td>
+      <td><input type="text" data-f="email" value="${esc(c.email)}" placeholder="email@…"></td>
+      <td><div style="display:flex;align-items:center"><input type="text" data-f="channel" value="${esc(c.channel || '')}" placeholder="Channel link"><a data-link href="${esc(channelUrl(c.channel))}" target="_blank" rel="noopener" title="Open channel" style="text-decoration:none;padding:0 4px;${c.channel ? '' : 'visibility:hidden'}">↗</a></div></td>
+      <td><input type="checkbox" data-f="ai" ${c.ai ? 'checked' : ''} title="Include AI disclosure paragraph"></td>
+      <td class="key" data-f="key" title="Click to set a specific key" style="cursor:text">${c.key ? esc(c.key) : '<span class="nokey" data-f="key">no key</span>'}</td>
+      <td style="white-space:nowrap">${c.notes ? `<span title="${esc(c.notes)}" style="cursor:help">📝</span>` : ''}<button class="x" data-f="del" title="Delete">✕</button></td>
+    </tr>`).join('') || '<tr><td colspan="7" class="muted">No creators yet.</td></tr>';
+  const sent = S.creators.filter(c => c.sent).length;
+  $('creatorStats').textContent = S.creators.length ? `${sent} / ${S.creators.length} sent` : '';
+}
+
+const tbody = document.querySelector('#creators tbody');
+tbody.addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+  const c = byId(tr.dataset.id), f = e.target.dataset.f;
+  if (f === 'del') return removeCreator(c);
+  if (f === 'sent') return setSent(c, e.target.checked);
+  if (f === 'key') return setKey(c);
+  if (f === 'ai') { c.ai = e.target.checked; }
+  if (S.sel !== c.id || f === 'ai') {
+    S.sel = c.id; save();
+    tbody.querySelectorAll('tr').forEach(r => r.classList.toggle('sel', r.dataset.id === c.id));
+    renderPreview();
+  }
+});
+tbody.addEventListener('input', e => {
+  const tr = e.target.closest('tr[data-id]'); const f = e.target.dataset.f;
+  if (!tr || !['name', 'email', 'channel'].includes(f)) return;
+  byId(tr.dataset.id)[f] = e.target.value.trim(); save();
+  if (f === 'channel') {
+    const a = tr.querySelector('a[data-link]');
+    a.href = channelUrl(e.target.value); a.style.visibility = e.target.value.trim() ? '' : 'hidden';
+    return;
+  }
+  renderPreview(); renderKeys();
+});
+
+function renderKeys() {
+  const rows = S.keys.map(k => {
+    const c = keyOwner(k);
+    const st = !c ? 'unused' : c.sent ? 'used' : 'reserved';
+    return { k, c, st };
+  });
+  const n = s => rows.filter(r => r.st === s).length;
+  $('keyStats').innerHTML = S.keys.length
+    ? `<b>${n('unused')}</b> unused · <b>${n('reserved')}</b> reserved · <b>${n('used')}</b> sent · ${S.keys.length} total`
+    : 'none loaded';
+  document.querySelector('#keys tbody').innerHTML = rows.map(({ k, c, st }) => `
+    <tr class="${st}"><td class="key" data-key="${esc(k)}" style="cursor:copy">${esc(k)}</td><td>${st}</td>
+    <td>${c ? esc(c.name || c.email || '(unnamed)') + (c.sentAt ? ` <span class="muted">${new Date(c.sentAt).toLocaleDateString()}</span>` : '') : ''}</td></tr>`).join('');
+}
+document.querySelector('#keys tbody').addEventListener('click', e => {
+  const k = e.target.dataset.key; if (k) navigator.clipboard.writeText(k).then(() => toast('Key copied'));
+});
+
+function current() { return byId(S.sel); }
+
+function renderPreview() {
+  const c = current(), frame = $('preview'), warn = [];
+  if (!S.template) warn.push('No template loaded: click <b>Load template…</b> and pick <code>email/creator-outreach.html</code>.');
+  else if (!S.template.includes('data-ai-disclosure')) warn.push('Template has no <code>data-ai-disclosure</code> paragraph, so the AI checkbox does nothing.');
+  if (c && !c.key) warn.push('This creator has no key: load more keys.');
+  if (c && c.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email)) warn.push('Email address looks wrong.');
+  $('previewWarn').innerHTML = warn.map(w => `<div class="warn">${w}</div>`).join('');
+  $('previewWho').innerHTML = c ? `To: ${esc(c.email || '(no email)')}  ·  ${c.ai ? 'with' : 'without'} AI disclosure`
+    + (c.channel ? `  ·  <a href="${esc(channelUrl(c.channel))}" target="_blank" rel="noopener">channel ↗</a>` : '')
+    + (c.sent ? '  ·  SENT ' + esc(new Date(c.sentAt).toLocaleString()) : '') : 'Select a creator.';
+  if (document.activeElement !== $('notes')) $('notes').value = c ? (c.notes || '') : '';
+  $('notes').disabled = !c;
+  $('sentBtn').textContent = c && c.sent ? 'Unmark sent' : 'Mark sent ✓';
+  frame.srcdoc = (c && S.template) ? '<!doctype html>' + composeDoc(c).documentElement.outerHTML : '<p style="font-family:sans-serif;color:#999;padding:20px">Nothing to preview.</p>';
+}
+
+/* ---------- copying ---------- */
+async function copyRich(html, text) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([html], { type: 'text/html' }),
+      'text/plain': new Blob([text], { type: 'text/plain' }),
+    })]);
+    return true;
+  } catch (e) {
+    // Fallback: select the rendered preview and use the legacy copy command.
+    const d = $('preview').contentDocument, sel = d.getSelection(), r = d.createRange();
+    r.selectNodeContents(d.body); sel.removeAllRanges(); sel.addRange(r);
+    const ok = d.execCommand('copy'); sel.removeAllRanges(); return ok;
+  }
+}
+async function copyBody() {
+  const c = current(); if (!c || !S.template) { toast('Nothing to copy'); return false; }
+  const doc = composeDoc(c);
+  const ok = await copyRich(doc.body.innerHTML, $('preview').contentDocument?.body?.innerText || '');
+  toast(ok ? 'Body copied with formatting' : 'Copy failed');
+  return ok;
+}
+$('copyBodyBtn').onclick = copyBody;
+$('copyEmailBtn').onclick = () => { const c = current(); if (c) navigator.clipboard.writeText(c.email).then(() => toast('Address copied')); };
+$('copySubjectBtn').onclick = () => navigator.clipboard.writeText(S.subject).then(() => toast('Subject copied'));
+$('gmailBtn').onclick = async () => {
+  const c = current(); if (!c) return;
+  if (!(await copyBody())) return;
+  const url = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(c.email) + '&su=' + encodeURIComponent(S.subject);
+  window.open(url, '_blank');
+};
+// Opens a mailto: link; with Zoho Mail registered as the browser's mailto handler this
+// opens Zoho's composer with To and Subject filled in (Zoho ignores body, so we paste it).
+$('zohoBtn').onclick = async () => {
+  const c = current(); if (!c) return;
+  if (!(await copyBody())) return;
+  window.location.href = 'mailto:' + encodeURI(c.email.trim()) + '?subject=' + encodeURIComponent(S.subject);
+  toast('Body copied: paste it into the Zoho draft');
+};
+$('sentBtn').onclick =() => { const c = current(); if (c) setSent(c, !c.sent); };
+
+$('notes').oninput = e => { const c = current(); if (!c) return; c.notes = e.target.value; save(); renderCreators(); };
+
+$('subject').value = S.subject;
+$('subject').oninput = e => { S.subject = e.target.value; save(); };
+
+/* ---------- backup ---------- */
+$('exportBtn').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
+  a.download = `creator-mailer-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  try {
+    const s = JSON.parse(await f.text());
+    if (!Array.isArray(s.keys) || !Array.isArray(s.creators)) throw 0;
+    if (!confirm('Replace everything here with this backup?')) return;
+    S = s; save(); $('subject').value = S.subject || ''; render(); toast('Backup restored');
+  } catch { alert('That file is not a creator mailer backup.'); }
+};
+
+$('logLinkBtn').onclick = linkLog;
+$('logDownloadBtn').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([keyLogText()], { type: 'text/plain' }));
+  a.download = `creator-key-log-${new Date().toISOString().slice(0, 10)}.txt`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+
+// Creators already marked sent before the history existed: seed it once so the log is complete.
+if (!S.history) { S.history = []; for (const c of S.creators) if (c.sent) S.history.push({ at: c.sentAt, event: 'sent', key: c.key || '', name: c.name || '', email: c.email || '', channel: c.channel || '' }); save(); }
+restoreLogHandle();
+
+if (!S.sel && S.creators.length) S.sel = (S.creators.find(c => !c.sent) || S.creators[0]).id;
+render();
+tryFetchTemplate();
+</script>
+</body>
+</html>

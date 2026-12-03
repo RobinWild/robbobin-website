@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Trailer channels</title>
+<!--
+  Local helper for sending the trailer email to trailer compilation / showcase channels.
+  Same workflow as creator-mailer.html, without Steam keys.
+  Everything (channels, template, send history) is stored in this browser's localStorage,
+  nothing is uploaded anywhere. Use "Export backup" now and then, or link a send log file.
+
+  The template is trailer-outreach.html. Placeholders:
+    NAMEHERE     -> what you address the channel by
+    data-ai-disclosure attribute -> that element is removed for channels that don't need it
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, 'Segoe UI', sans-serif; color: #222; background: #f4f4f7; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #ddd; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  header .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(460px, 1fr) 620px; gap: 16px; padding: 16px; align-items: start; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+  h2 { font-size: 14px; margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
+  h2 .muted { font-weight: normal; }
+  .muted { color: #777; font-size: 12px; }
+  .bad { color: #c0392b; font-weight: 600; }
+  button, .btn { font: inherit; padding: 5px 10px; border: 1px solid #bbb; border-radius: 5px; background: #fff; cursor: pointer; }
+  button:hover, .btn:hover { background: #f0effc; border-color: #4A40D3; }
+  button.primary { background: #4A40D3; color: #fff; border-color: #4A40D3; }
+  button.primary:hover { background: #3a31b8; }
+  input[type=file] { display: none; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 3px 5px; border-bottom: 1px solid #eee; text-align: left; vertical-align: middle; }
+  th { font-size: 12px; color: #666; font-weight: 600; }
+  #list tr { cursor: pointer; }
+  #list tr.sel td { background: #ecebfb; }
+  #list tr.sent td { opacity: .4; }
+  #list tr.sent.sel td { opacity: .6; }
+  #list input[type=text] { width: 100%; font: inherit; padding: 2px 4px; border: 1px solid transparent; background: transparent; border-radius: 3px; }
+  #list input[type=text]:hover { border-color: #ddd; }
+  #list input[type=text]:focus { border-color: #4A40D3; background: #fff; outline: none; }
+  .x { border: 0; background: none; color: #aaa; padding: 0 4px; }
+  .x:hover { color: #c0392b; background: none; }
+  textarea { width: 100%; min-height: 70px; font: 12px Consolas, monospace; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+  .field { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .field input { flex: 1; font: inherit; padding: 4px 6px; }
+  iframe { width: 100%; height: 1150px; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+  .warn { background: #fff4e0; border: 1px solid #f0c27a; padding: 6px 8px; border-radius: 5px; margin-bottom: 8px; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Trailer channels</h1>
+  <label class="btn">Load template…<input type="file" id="tplFile" accept=".html,.htm"></label>
+  <span class="spacer"></span>
+  <span class="muted" id="logStatus"></span>
+  <button id="logLinkBtn" title="Pick a .txt file once; it is rewritten automatically after every change (Chrome/Edge)">Link send log file…</button>
+  <button id="logDownloadBtn" title="Download the send log as a .txt file">Download send log</button>
+  <button id="exportBtn">Export backup</button>
+  <label class="btn">Import backup…<input type="file" id="importFile" accept=".json"></label>
+</header>
+
+<main>
+  <div>
+    <section>
+      <h2>Channels <span class="muted" id="stats"></span></h2>
+      <table id="list">
+        <thead><tr><th title="Sent">Sent</th><th>Name</th><th>Email</th><th>Channel</th><th title="Needs AI disclosure">AI</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="actions" style="margin-top:10px">
+        <button id="addBtn">+ Add channel</button>
+        <span style="flex:1"></span>
+        <button id="copyAllBtn" title="Every email, comma-separated">Copy all emails</button>
+        <button id="copyUnsentBtn" title="Emails of channels not yet ticked as sent">Copy unsent emails</button>
+      </div>
+      <details>
+        <summary>Paste rows from a spreadsheet</summary>
+        <p class="muted">One per line: name, email, channel link and ai, in any order (comma or tab separated; ai = y/yes/1/x/true, blank = no). Header rows and emails already in the list are skipped.</p>
+        <textarea id="pasteBox" placeholder="IGN, trailers@ign.com&#10;sandyawork212@gmail.com	https://www.youtube.com/@IndieHub01	y"></textarea>
+        <div class="actions"><button id="pasteBtn">Add rows</button></div>
+      </details>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <div class="field"><label for="subject">Subject</label><input id="subject" type="text"></div>
+      <div id="previewWarn"></div>
+      <div class="actions">
+        <button class="primary" id="zohoBtn" title="Copies the formatted body, then opens your mail app's compose window (set Zoho Mail as the browser's email-link handler) with To and Subject filled in: just paste">Copy body + open Zoho draft</button>
+        <button id="gmailBtn" title="Copies the formatted body, then opens a Gmail draft with To and Subject filled in: just paste">Copy body + open Gmail draft</button>
+        <button id="copyBodyBtn">Copy body</button>
+        <button id="copyEmailBtn">Copy address</button>
+        <button id="copySubjectBtn">Copy subject</button>
+        <span class="spacer" style="flex:1"></span>
+        <button id="sentBtn">Mark sent ✓</button>
+      </div>
+      <div class="muted" id="previewWho" style="margin-bottom:6px"></div>
+      <textarea id="notes" placeholder="Notes for this channel: what to tailor, follow-ups, etc. (not included in the email)" style="font:13px/1.4 system-ui,'Segoe UI',sans-serif;min-height:60px;margin-bottom:8px;resize:vertical"></textarea>
+      <iframe id="preview" title="Email preview"></iframe>
+    </section>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const STORE = 'trailerChannels.v1';
+const TEMPLATE_FILE = 'trailer-outreach.html';
+const DEFAULT_SUBJECT = 'Blunder Construction: trailer for your roundups';
+const AI_TRUE = /^(y|yes|1|x|true|ai|✓)$/i;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const isLink = v => !EMAIL_RE.test(v) && /^(https?:\/\/|www\.|@)|\.(com|tv|gg|net|org|be)(\/|$)/i.test(v);
+function channelUrl(v) {
+  v = (v || '').trim();
+  if (!v) return '#';
+  if (/^https?:\/\//i.test(v)) return v;
+  if (v.startsWith('@')) return 'https://www.youtube.com/' + v;
+  return 'https://' + v;
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+// Built-in entries. Any not yet added to this browser's list are appended on load
+// (once each: deleting one later won't bring it back).
+const SEED = [
+  { name: 'IGN trailers', email: 'trailers@ign.com', channel: '' },
+  { name: 'IndieHub01', email: 'sandyawork212@gmail.com', channel: 'https://www.youtube.com/@IndieHub01' },
+  { name: 'GameTrailers', email: 'videowire@ign.com', channel: 'https://www.youtube.com/@GameTrailers' },
+  { name: 'GAMEBitNOW', email: 'gamebitnow@outlook.com', channel: 'https://www.youtube.com/@GAMEBitNOW' },
+  { name: 'GameSpot Trailers', email: 'gsfiles@gamespot.com', channel: 'https://www.youtube.com/@GameSpotTrailers' },
+];
+const FIRST_SEED = ['trailers@ign.com', 'sandyawork212@gmail.com'];   // what the first version of this page added
+
+let S = load();
+function load() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
+  if (!s) s = { rows: [], seeded: [] };
+  if (!s.seeded) s.seeded = FIRST_SEED.slice();
+  for (const r of SEED) {
+    if (s.seeded.includes(r.email)) continue;
+    if (!s.rows.some(x => x.email.toLowerCase() === r.email.toLowerCase()))
+      s.rows.push(newRow(r));
+    s.seeded.push(r.email);
+  }
+  // Fields added when this page gained the mailer features.
+  s.template ??= ''; s.subject ??= DEFAULT_SUBJECT; s.sel ??= null;
+  for (const r of s.rows) { r.ai ??= false; r.notes ??= ''; }
+  if (!s.history) { s.history = []; for (const r of s.rows) if (r.sent) s.history.push(histEntry('sent', r, r.sentAt)); }
+  return s;
+}
+function newRow(r = {}) { return { id: uid(), name: '', email: '', channel: '', ai: false, notes: '', sent: false, sentAt: null, ...r }; }
+function histEntry(event, r, at = new Date().toISOString()) { return { at, event, name: r.name || '', email: r.email || '', channel: r.channel || '' }; }
+function save() { localStorage.setItem(STORE, JSON.stringify(S)); queueLogWrite(); }
+const byId = id => S.rows.find(r => r.id === id);
+function current() { return byId(S.sel); }
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+/* ---------- send log ----------
+  Append-only history (S.history) of sends / unsends / deletions, plus a plain-text
+  log of every channel's current status. The log can be linked to a file on disk, which
+  is rewritten after every change (File System Access API: Chrome/Edge). */
+function logEvent(event, r) { (S.history ||= []).push(histEntry(event, r)); }
+function logText() {
+  const ts = iso => iso ? new Date(iso).toISOString().replace('T', ' ').slice(0, 16) + 'Z' : '';
+  const row = a => a.map(v => String(v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t');
+  return [
+    `Blunder Construction trailer channel send log, written ${ts(new Date().toISOString())}`,
+    '',
+    '== Current status of every channel ==',
+    row(['status', 'sent_at', 'name', 'email', 'channel']),
+    ...S.rows.map(r => row([r.sent ? 'SENT' : 'not sent', ts(r.sentAt), r.name, r.email, r.channel])),
+    '',
+    '== History (append-only; survives deleting a channel) ==',
+    row(['when', 'event', 'name', 'email', 'channel']),
+    ...(S.history || []).map(h => row([ts(h.at), h.event, h.name, h.email, h.channel])),
+    '',
+  ].join('\r\n');
+}
+
+let logHandle = null, logTimer = null;
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const o = indexedDB.open('trailerChannels', 1);
+  o.onupgradeneeded = () => o.result.createObjectStore('kv');
+  o.onerror = () => rej(o.error);
+  o.onsuccess = () => { const tx = o.result.transaction('kv', mode), r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r?.result); tx.onerror = () => rej(tx.error); };
+});
+function setLogStatus(html) { $('logStatus').innerHTML = html; }
+function queueLogWrite() { if (logHandle) { clearTimeout(logTimer); logTimer = setTimeout(writeLog, 300); } }
+async function writeLog() {
+  if (!logHandle) return;
+  try {
+    if (await logHandle.queryPermission({ mode: 'readwrite' }) !== 'granted') { setLogStatus('<span class="bad">log file needs reconnecting</span>'); $('logLinkBtn').textContent = 'Reconnect send log'; return; }
+    const w = await logHandle.createWritable(); await w.write(logText()); await w.close();
+    setLogStatus(`log: ${esc(logHandle.name)} ✓ ${new Date().toLocaleTimeString()}`);
+  } catch (e) { setLogStatus('<span class="bad">log write failed</span>'); console.error(e); }
+}
+async function linkLog() {
+  try {
+    // Only reconnect to the existing file when permission has lapsed; otherwise open the picker to choose a new file.
+    if (logHandle && await logHandle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
+      if (await logHandle.requestPermission({ mode: 'readwrite' }) === 'granted') { $('logLinkBtn').textContent = 'Change send log file…'; return writeLog(); }
+    }
+    if (!window.showSaveFilePicker) { alert('This browser cannot keep a linked file. Use Chrome or Edge, or click "Download send log" instead.'); return; }
+    logHandle = await showSaveFilePicker({ suggestedName: 'trailer-channels-log.txt', types: [{ description: 'Text', accept: { 'text/plain': ['.txt'] } }] });
+    await idb('readwrite', s => s.put(logHandle, 'logHandle'));
+    $('logLinkBtn').textContent = 'Change send log file…';
+    await writeLog(); toast('Send log linked');
+  } catch (e) { if (e.name !== 'AbortError') { alert('Could not link the log file: ' + e.message); console.error(e); } }
+}
+async function restoreLogHandle() {
+  try {
+    logHandle = await idb('readonly', s => s.get('logHandle')) || null;
+    if (!logHandle) { setLogStatus('<span class="bad">no send log file linked</span>'); return; }
+    $('logLinkBtn').textContent = 'Change send log file…';
+    await writeLog();
+  } catch (e) { console.error(e); }
+}
+
+/* ---------- template ---------- */
+$('tplFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  S.template = await f.text(); e.target.value = '';
+  save(); renderPreview(); toast('Template loaded');
+};
+async function tryFetchTemplate() {
+  if (S.template) return;
+  try { const r = await fetch(TEMPLATE_FILE); if (r.ok) { S.template = await r.text(); save(); renderPreview(); } } catch (e) {}
+}
+function composeDoc(r) {
+  const doc = new DOMParser().parseFromString(S.template, 'text/html');
+  doc.querySelectorAll('[data-ai-disclosure]').forEach(el => {
+    if (r.ai) { el.removeAttribute('data-ai-disclosure'); return; }
+    const parent = el.parentElement; el.remove();
+    const last = parent && parent.lastElementChild;   // keep the cell's bottom spacing consistent
+    if (last && last.tagName === 'P') last.style.marginBottom = '0';
+  });
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const t = walker.currentNode;
+    t.nodeValue = t.nodeValue.replaceAll('NAMEHERE', r.name || 'NAMEHERE');
+  }
+  return doc;
+}
+
+/* ---------- channels ---------- */
+$('addBtn').onclick = () => {
+  const r = newRow(); S.rows.push(r); S.sel = r.id; save(); render();
+  document.querySelector(`#list tr[data-id="${r.id}"] input[data-f=name]`)?.focus();
+};
+
+$('pasteBtn').onclick = () => {
+  let added = 0, skipped = 0;
+  for (const line of $('pasteBox').value.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    // Work out which field is which by its content, so column order doesn't matter.
+    let name = '', email = '', channel = '', ai = false;
+    for (const v of line.split(line.includes('\t') ? '\t' : ',').map(s => s.trim()).filter(Boolean)) {
+      if (!email && EMAIL_RE.test(v)) email = v;
+      else if (!channel && isLink(v)) channel = v;
+      else if (AI_TRUE.test(v)) ai = true;
+      else if (!name) name = v;
+    }
+    if (!email || S.rows.some(r => r.email.toLowerCase() === email.toLowerCase())) { skipped++; continue; }
+    S.rows.push(newRow({ name, email, channel, ai })); added++;
+  }
+  $('pasteBox').value = '';
+  if (!S.sel) S.sel = S.rows.find(r => !r.sent)?.id ?? null;
+  save(); render();
+  toast(`Added ${added}` + (skipped ? `, skipped ${skipped}` : ''));
+};
+
+function setSent(r, sent) {
+  r.sent = sent; r.sentAt = sent ? new Date().toISOString() : null;
+  logEvent(sent ? 'sent' : 'unmarked sent', r);
+  if (sent && S.sel === r.id) {
+    const i = S.rows.indexOf(r);
+    const next = S.rows.slice(i + 1).find(x => !x.sent) || S.rows.find(x => !x.sent);
+    if (next) S.sel = next.id;
+  }
+  save(); render();
+}
+
+function removeRow(r) {
+  if (!confirm(r.sent ? `${r.name || r.email} is marked as sent. Delete anyway? (The send log keeps a record.)` : `Delete ${r.name || r.email || 'this row'}?`)) return;
+  if (r.sent) logEvent('deleted (was sent)', r);
+  S.rows = S.rows.filter(x => x !== r);
+  if (S.sel === r.id) S.sel = S.rows.find(x => !x.sent)?.id ?? null;
+  save(); render();
+}
+
+/* ---------- rendering ---------- */
+function render() { renderList(); renderPreview(); }
+
+function renderList() {
+  const tb = $('list').tBodies[0];
+  tb.innerHTML = S.rows.map(r => `
+    <tr data-id="${r.id}" class="${r.sent ? 'sent' : ''} ${S.sel === r.id ? 'sel' : ''}">
+      <td><input type="checkbox" data-f="sent" ${r.sent ? 'checked' : ''} title="${r.sentAt ? 'Sent ' + new Date(r.sentAt).toLocaleString() : 'Mark sent'}"></td>
+      <td><input type="text" data-f="name" value="${esc(r.name)}" placeholder="Name"></td>
+      <td><input type="text" data-f="email" value="${esc(r.email)}" placeholder="email@…"></td>
+      <td><div style="display:flex;align-items:center"><input type="text" data-f="channel" value="${esc(r.channel)}" placeholder="Channel link"><a data-link href="${esc(channelUrl(r.channel))}" target="_blank" rel="noopener" title="Open channel" style="text-decoration:none;padding:0 4px;${r.channel ? '' : 'visibility:hidden'}">↗</a></div></td>
+      <td><input type="checkbox" data-f="ai" ${r.ai ? 'checked' : ''} title="Include AI disclosure paragraph"></td>
+      <td style="white-space:nowrap">${r.notes ? `<span title="${esc(r.notes)}" style="cursor:help">📝</span>` : ''}<button class="x" data-f="del" title="Delete">✕</button></td>
+    </tr>`).join('') || '<tr><td colspan="6" class="muted">No channels yet.</td></tr>';
+  const sent = S.rows.filter(r => r.sent).length;
+  $('stats').textContent = S.rows.length ? `${sent} / ${S.rows.length} sent` : '';
+}
+
+const tbody = $('list').tBodies[0];
+tbody.addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+  const r = byId(tr.dataset.id), f = e.target.dataset.f;
+  if (f === 'del') return removeRow(r);
+  if (f === 'sent') return setSent(r, e.target.checked);
+  if (f === 'ai') { r.ai = e.target.checked; }
+  if (S.sel !== r.id || f === 'ai') {
+    S.sel = r.id; save();
+    tbody.querySelectorAll('tr').forEach(x => x.classList.toggle('sel', x.dataset.id === r.id));
+    renderPreview();
+  }
+});
+tbody.addEventListener('input', e => {
+  const tr = e.target.closest('tr[data-id]'), f = e.target.dataset.f;
+  if (!tr || !['name', 'email', 'channel'].includes(f)) return;
+  byId(tr.dataset.id)[f] = e.target.value.trim(); save();
+  if (f === 'channel') {
+    const a = tr.querySelector('a[data-link]');
+    a.href = channelUrl(e.target.value); a.style.visibility = e.target.value.trim() ? '' : 'hidden';
+  }
+  if (tr.dataset.id === S.sel) renderPreview();
+});
+
+function renderPreview() {
+  const r = current(), frame = $('preview'), warn = [];
+  if (!S.template) warn.push(`No template loaded: click <b>Load template…</b> and pick <code>email/${TEMPLATE_FILE}</code>.`);
+  else if (!S.template.includes('data-ai-disclosure')) warn.push('Template has no <code>data-ai-disclosure</code> paragraph, so the AI checkbox does nothing.');
+  if (r && !r.name) warn.push('No name: the email will say "Hi NAMEHERE!".');
+  if (r && r.email && !EMAIL_RE.test(r.email)) warn.push('Email address looks wrong.');
+  $('previewWarn').innerHTML = warn.map(w => `<div class="warn">${w}</div>`).join('');
+  $('previewWho').innerHTML = r ? `To: ${esc(r.email || '(no email)')}  ·  ${r.ai ? 'with' : 'without'} AI disclosure`
+    + (r.channel ? `  ·  <a href="${esc(channelUrl(r.channel))}" target="_blank" rel="noopener">channel ↗</a>` : '')
+    + (r.sent ? '  ·  SENT ' + esc(new Date(r.sentAt).toLocaleString()) : '') : 'Select a channel.';
+  if (document.activeElement !== $('notes')) $('notes').value = r ? (r.notes || '') : '';
+  $('notes').disabled = !r;
+  $('sentBtn').textContent = r && r.sent ? 'Unmark sent' : 'Mark sent ✓';
+  frame.srcdoc = (r && S.template) ? '<!doctype html>' + composeDoc(r).documentElement.outerHTML : '<p style="font-family:sans-serif;color:#999;padding:20px">Nothing to preview.</p>';
+}
+
+/* ---------- copying ---------- */
+async function copyRich(html, text) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([html], { type: 'text/html' }),
+      'text/plain': new Blob([text], { type: 'text/plain' }),
+    })]);
+    return true;
+  } catch (e) {
+    // Fallback: select the rendered preview and use the legacy copy command.
+    const d = $('preview').contentDocument, sel = d.getSelection(), rg = d.createRange();
+    rg.selectNodeContents(d.body); sel.removeAllRanges(); sel.addRange(rg);
+    const ok = d.execCommand('copy'); sel.removeAllRanges(); return ok;
+  }
+}
+async function copyBody() {
+  const r = current(); if (!r || !S.template) { toast('Nothing to copy'); return false; }
+  const ok = await copyRich(composeDoc(r).body.innerHTML, $('preview').contentDocument?.body?.innerText || '');
+  toast(ok ? 'Body copied with formatting' : 'Copy failed');
+  return ok;
+}
+$('copyBodyBtn').onclick = copyBody;
+$('copyEmailBtn').onclick = () => { const r = current(); if (r) navigator.clipboard.writeText(r.email).then(() => toast('Address copied')); };
+$('copySubjectBtn').onclick = () => navigator.clipboard.writeText(S.subject).then(() => toast('Subject copied'));
+$('gmailBtn').onclick = async () => {
+  const r = current(); if (!r) return;
+  if (!(await copyBody())) return;
+  window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(r.email) + '&su=' + encodeURIComponent(S.subject), '_blank');
+};
+// Opens a mailto: link; with Zoho Mail registered as the browser's mailto handler this
+// opens Zoho's composer with To and Subject filled in (Zoho ignores body, so we paste it).
+$('zohoBtn').onclick = async () => {
+  const r = current(); if (!r) return;
+  if (!(await copyBody())) return;
+  window.location.href = 'mailto:' + encodeURI(r.email.trim()) + '?subject=' + encodeURIComponent(S.subject);
+  toast('Body copied: paste it into the Zoho draft');
+};
+$('sentBtn').onclick = () => { const r = current(); if (r) setSent(r, !r.sent); };
+
+function copyEmails(rows, label) {
+  const list = rows.map(r => r.email).filter(Boolean);
+  if (!list.length) return toast('No emails to copy');
+  navigator.clipboard.writeText(list.join(', ')).then(() => toast(`Copied ${list.length} ${label}`));
+}
+$('copyAllBtn').onclick = () => copyEmails(S.rows, 'emails');
+$('copyUnsentBtn').onclick = () => copyEmails(S.rows.filter(r => !r.sent), 'unsent emails');
+
+$('notes').oninput = e => { const r = current(); if (!r) return; r.notes = e.target.value; save(); renderList(); };
+$('subject').value = S.subject;
+$('subject').oninput = e => { S.subject = e.target.value; save(); };
+
+/* ---------- backup ---------- */
+$('exportBtn').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
+  a.download = `trailer-channels-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  try {
+    const s = JSON.parse(await f.text());
+    if (!Array.isArray(s.rows)) throw 0;
+    if (!confirm('Replace everything here with this backup?')) return;
+    localStorage.setItem(STORE, JSON.stringify(s));
+    S = load(); save(); $('subject').value = S.subject; render(); toast('Backup restored');
+  } catch { alert('That file is not a trailer channels backup.'); }
+};
+$('logLinkBtn').onclick = linkLog;
+$('logDownloadBtn').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([logText()], { type: 'text/plain' }));
+  a.download = `trailer-channels-log-${new Date().toISOString().slice(0, 10)}.txt`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+
+if (!S.sel && S.rows.length) S.sel = (S.rows.find(r => !r.sent) || S.rows[0]).id;
+save();
+restoreLogHandle();
+render();
+tryFetchTemplate();
+</script>
+</body>
+</html>

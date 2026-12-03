@@ -11,6 +11,13 @@
   Everything is inline-styled and table-based so it survives being
   copied from a browser and pasted into Gmail / Outlook / Apple Mail.
 
+  Spacing: every gap between blocks is the same 18px, set as padding-bottom
+  on the block's own cell. Paragraph margins are only used *inside* a cell
+  (mail editors tend to drop the margin on the last paragraph of a cell,
+  which is what was eating the gap after "Platform: Steam").
+  To add a paragraph per-creator, edit this file rather than the pasted
+  copy: deleting blank lines in the mail editor merges the table cells.
+
   Before sending:
     1. Push the email/ folder so the images resolve at https://robbobin.com/email/...
     2. After pasting into your mail client, replace [FIRST NAME].
@@ -24,25 +31,18 @@
 
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; background-color:#ffffff;">
 
-        <!-- Header: logo -->
-        <tr>
-          <td align="center" style="padding:36px 24px 8px 24px;">
-            <img src="https://robbobin.com/email/Logo.png" width="260" alt="Blunder Construction" style="display:block; width:100%; max-width:260px; height:auto; border:0; outline:none; text-decoration:none; color:#4A40D3; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:28px; font-weight:bold;">
-          </td>
-        </tr>
-
         <!-- Intro -->
         <tr>
-          <td style="padding:24px 28px 0 28px; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; color:#222222;">
-            <p style="margin:0 0 18px 0;">Hi [FIRST NAME]!</p>
-            <p style="margin:0 0 18px 0;">I'll keep it brief because I know you'll be inundated with slop emails pretending they're a big fan of your content about [your own channel description slightly reworded]!</p>
-            <p style="margin:0 0 18px 0;">This is <em>Blunder Construction</em> - a physics-based blockstacking roguelike deckbuilder about pushing your luck with preposterously-balanced towers, to glory or ruin, with surprising depth from run-changing abilities & emergent complexity. Think <em>Tricky Towers</em> meets <em>Balatro</em>.</p>
+          <td style="padding:36px 28px 18px 28px; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; color:#222222;">
+            <p style="margin:0 0 18px 0;">Hi NAMEHERE!</p>
+            <p style="margin:0 0 18px 0;">I'll keep it brief because I know you'll be inundated with emails pretending they're a big fan of your content about [<em>your exact channel description with barely a single word changed]!</em></p>
+            <p style="margin:0;">This is <em>Blunder Construction</em> - a physics-based blockstacking roguelike deckbuilder about pushing your luck with preposterously-balanced towers, to glory or ruin, with surprising depth from run-changing abilities & emergent complexity. Think <em>Tricky Towers</em> meets <em>Balatro</em>.</p>
           </td>
         </tr>
 
         <!-- Gameplay GIF, links to the trailer -->
         <tr>
-          <td align="center" style="padding:6px 28px 24px 28px;">
+          <td align="center" style="padding:0 28px 18px 28px;">
             <a href="https://www.youtube.com/watch?v=V2gk49_Ho_U" style="text-decoration:none;">
               <img src="https://robbobin.com/email/outreach.gif" width="544" alt="Blunder Construction gameplay: watch the trailer" style="display:block; width:100%; max-width:544px; height:auto; border:0; outline:none; text-decoration:none; color:#4A40D3; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px;">
             </a>
@@ -51,8 +51,8 @@
 
         <!-- Key facts / links -->
         <tr>
-          <td style="padding:0 28px 0 28px; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; color:#222222;">
-            <p style="margin:0 0 18px 0;">
+          <td style="padding:0 28px 18px 28px; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; color:#222222;">
+            <p style="margin:0;">
               <strong>Trailer:</strong> <a href="https://www.youtube.com/watch?v=V2gk49_Ho_U" style="color:#4A40D3; font-weight:bold; text-decoration:underline;">Watch on YouTube</a><br>
               <strong>Steam page:</strong> <a href="https://store.steampowered.com/app/5214220/Blunder_Construction/" style="color:#4A40D3; font-weight:bold; text-decoration:underline;">Blunder Construction on Steam</a><br>
               <strong>Press kit:</strong> <a href="https://robbobin.com/presskit.html" style="color:#4A40D3; font-weight:bold; text-decoration:underline;">robbobin.com/presskit</a><br>
@@ -62,27 +62,41 @@
           </td>
         </tr>
 
-        <!-- Pitch -->
+        <!-- Pitch + Steam key offer -->
         <tr>
-          <td style="padding:0 28px 6px 28px; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; color:#222222;">
-            <p style="margin:0 0 18px 0;">The King has sent you out to become the greatest builder, stacking increasingly huge towers in stranger and stranger locations. You'll fill your deck with powerful / weird / questionable blocks and learn powerful magicks that radically change how you build from run to run.</p>
-          </td>
-        </tr>
-
-        <tr>
-          <td style="padding:0 28px 6px 28px; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; color:#222222;">
+          <td style="padding:0 28px 18px 28px; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; color:#222222;">
             <p style="margin:0 0 18px 0;">Depending on the blocks & magicks you draft, you are rewarded for building very different structures. One run has you building tall, fragile spires with a single, gloriously buffed, blessed antique pot right at the peak. Another has you building huge pyres that you intentionally set ablaze before handing in the contract.</p>
+            <p style="margin:0 0 18px 0;">The playtest is <strong>open to everyone</strong> on Steam right now, but in case you're busy for the duration I'd love to offer you a Steam key for the full game (which has the same content as the playtest for the time being, and there is no embargo).</p>
+            <p data-ai-disclosure style="margin:0;">In an abundance of caution, your description says to disclose the use of AI generated content, and while my game doesn't use <em>any</em> gen AI for content (including all art/sound/comms), I have used it for code.</p>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding:0 28px 18px 28px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
+              <tr>
+                <td align="center" style="padding:12px 22px; background-color:#F0EFFC; border:2px dashed #4A40D3; border-radius:8px; font-family:Consolas,'Courier New',monospace; font-size:18px; font-weight:bold; letter-spacing:1px; color:#222222;">KEYGOESHERE</td>
+              </tr>
+            </table>
           </td>
         </tr>
 
-        <!-- Ask + sign-off -->
+        <!-- Sign-off -->
         <tr>
-          <td style="padding:22px 28px 36px 28px; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; color:#222222;">
+          <td style="padding:0 28px 18px 28px; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; color:#222222;">
             <p style="margin:0;">
               Thanks for taking a look!<br>
               Robbobin<br>
               <a href="https://robbobin.com" style="color:#4A40D3; font-weight:bold; text-decoration:underline;">robbobin.com</a>
             </p>
+          </td>
+        </tr>
+
+        <!-- Footer: logo, signature-sized -->
+        <tr>
+          <td align="left" style="padding:0 28px 36px 28px;">
+            <a href="https://store.steampowered.com/app/5214220/Blunder_Construction/" style="text-decoration:none;">
+              <img src="https://robbobin.com/email/Logo.png" width="170" alt="Blunder Construction" style="display:block; width:170px; max-width:170px; height:auto; border:0; outline:none; text-decoration:none; color:#4A40D3; font-family:'Nunito','Segoe UI',Helvetica,Arial,sans-serif; font-size:18px; font-weight:bold;">
+            </a>
           </td>
         </tr>
 
